@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Source books are copyrighted material — never commit them.
+sources/*
+!sources/.gitkeep
+
+# Generated pipeline data
+chunks/*
+!chunks/.gitkeep
+intermediates/*
+!intermediates/.gitkeep
+output/*
+!output/.gitkeep
+
+# SQLite databases
+data/*
+!data/.gitkeep
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Your own reviewed seed files (keep only the example committed)
+seeds/*.json
+!seeds/seed.example.json
+
+# OS / editor cruft
+.DS_Store
+*.swp

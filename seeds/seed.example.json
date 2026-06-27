@@ -1,0 +1,61 @@
+{
+  "books": [
+    { "book_order": 1, "title": "Example Book", "timeline_note": null }
+  ],
+  "locations": [
+    {
+      "id": "harbor_town",
+      "display_name": "Harbor Town",
+      "location_type": "city",
+      "description": "Example placeholder; replace with your own reviewed notes before loading.",
+      "cultural_notes": null,
+      "key_facts": "[]"
+    }
+  ],
+  "factions": [
+    {
+      "id": "the_watch",
+      "display_name": "The Watch",
+      "faction_type": "city guard",
+      "description": "Example placeholder; replace with your own reviewed notes before loading.",
+      "goals": null,
+      "key_facts": "[]"
+    }
+  ],
+  "characters": [
+    {
+      "id": "mara_voss",
+      "display_name": "Mara Voss",
+      "species": "Human",
+      "physical_base": "Example placeholder; replace with your own reviewed notes before loading.",
+      "core_identity": "Example placeholder; replace with your own reviewed notes before loading.",
+      "voice_notes": "Example placeholder; replace with your own reviewed notes before loading.",
+      "first_appearance": "Example Book"
+    }
+  ],
+  "character_arcs": [
+    {
+      "character_id": "mara_voss",
+      "book": "Example Book",
+      "book_order": 1,
+      "chapter_range": null,
+      "status": "alive",
+      "title_or_role": "Example placeholder",
+      "location_id": "harbor_town",
+      "faction_id": "the_watch",
+      "personality": "Example placeholder; replace with your own reviewed notes before loading.",
+      "physical_changes": null,
+      "key_developments": "[]",
+      "voice_evolution": null,
+      "beliefs": "Example placeholder; replace with your own reviewed notes before loading.",
+      "internal_conflict": "Example placeholder; replace with your own reviewed notes before loading."
+    }
+  ],
+  "aliases": [
+    {
+      "character_id": "mara_voss",
+      "alias": "Mara",
+      "context": "Common first-name reference"
+    }
+  ]
+}

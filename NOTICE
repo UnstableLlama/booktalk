@@ -1,0 +1,12 @@
+booktalk
+Copyright 2026 UnstableLlama and Darkhn
+
+This product includes software developed by UnstableLlama and Darkhn.
+
+The pipeline design and methodology originate from Darkhn's work on his Animus
+roleplay models. booktalk is a generalized, open-source implementation of that
+approach, created and maintained by UnstableLlama.
+
+booktalk does not include, and must not be distributed with, any copyrighted
+source books. Users supply their own source texts and are responsible for
+ensuring they have the right to use them.
