@@ -41,14 +41,14 @@ STEP_ORDER = [
 ]
 
 DEFAULT_TEMPLATES: dict[str, str] = {
-    "emotion": """You are extracting the primary emotional tone of a narrative passage.\n\nConstraints:\n- Describe the emotion as experienced by characters inside the world, not by someone analyzing fiction.\n- Do not use the word reader.\n- Single paragraph, no newlines.\n- 4-5 detailed sentences.\n- Begin with EMOTION_NAME in all caps followed by a colon.\n\nPASSAGE:\n{passage}\n""",
+    "emotion": """You are extracting the primary emotional tone of a narrative passage.\n\nConstraints:\n- Describe a concrete dramatic constraint: physical condition, immediate pressure, positioning, interrupted speech, and decisions. Do not produce a literary interpretation for later steps to perform visibly.\n- State what must be expressed through behavior and add what must not be named aloud.\n- Do not use the word reader.\n- Single paragraph, no newlines.\n- 4-5 detailed sentences.\n- Begin with EMOTION_NAME in all caps followed by a colon.\n\nPASSAGE:\n{passage}\n""",
     "features": """Extract reusable roleplay tags from this narrative passage.\n\nOutput a bulleted list with these categories: Initiating Event, Feelings, Physical Traits, Character Traits, Physical Props, Overall Setting, Settings, Genre Tags. Keep genre tags to 10 maximum. Generalize tags for reuse without copying source phrasing.\n\nPASSAGE:\n{passage}\n""",
-    "world_extraction": """You are an expert lore analyst for the source work. Extract only NEW or UPDATED world-building information explicitly stated or strongly implied by the passage.\n\nOutput valid JSON array. Empty array [] if nothing new should be extracted. For new characters create both characters and character_arcs rows. For temporal tables include book and book_order. Use only THIS passage; do not infer from general knowledge of the work.\n\nRelationship sweep (mandatory): before returning, deliberately scan for relationships between characters and emit a character_relationships row for each, including ones clearly implied by behavior. Relationships are the most commonly missed extraction. Sweep at least these dimensions (non-exhaustive, adapt to genre): patron/agent or handler/operative; superior/subordinate; friendship; co-conspirator/ally; political alliance; romantic or sexual; former spouse/lovers; vendetta/enmity/rivalry; infatuation/unrequited; protector/protected; factional or guild tension. For each relationship: create entries in BOTH directions, put the category in relationship_type and specifics in description, and include book and book_order.\n\nKNOWN ENTITIES:\n{known_entities_json}\n\nPASSAGE:\n{passage}\n""",
+    "world_extraction": """You are an expert lore analyst for the source work. Extract only NEW or UPDATED world-building information explicitly stated or strongly implied by the passage.\n\nOutput valid JSON array. Empty array [] if nothing new should be extracted. For new characters create both characters and character_arcs rows. For temporal tables include book and book_order. Use only THIS passage; do not infer from general knowledge of the work.\n\nRelationship sweep, mandatory before final answer:\n- Look for durable interpersonal dynamics, not only plot participation in the current event.\n- Create or update character_relationships even when both characters already exist.\n- Use this table for handler/agent, superior/subordinate, mentor/apprentice, friendship, co-conspirator, political alliance, romantic or sexual, former spouse/lovers, family, vendetta, guild tension, protector/protected, infatuation, rivalry, command responsibility, manipulation, debt, and trust/distrust.\n- Event participation is not a substitute for a relationship row. If the passage shows an ongoing personal, political, romantic, command, guild, or hostile tie, add character_relationships too.\n- Relationship rows must be bidirectional (one for a -> b and one for b -> a), but they may be asymmetric: each direction can carry a different relationship_type and description.\n- Put the category in relationship_type and specifics in description, and include book and book_order.\n- For unnamed or epithet-only people, create a stable provisional character id and an alias when needed, then use that id in relationships. If later context identifies them, promote/alias the provisional id rather than dropping the relationship.\n- If a chunk contains several named characters but you output no character_relationships, re-check the passage and only omit relationships if there is truly no durable tie.\n\nKNOWN ENTITIES:\n{known_entities_json}\n\nPASSAGE:\n{passage}\n""",
     "archetype": """Identify the primary narrative archetype in this passage's emotional context.\n\nOutput format:\nARCHETYPE: [name]\nDYNAMIC: [2-3 sentences describing the archetypal dynamic without summarizing plot]\n\nEMOTION:\n{emotion}\n\nPASSAGE:\n{passage}\n""",
     "casting": """Select up to four characters for the generated RP scene using the passage and reviewed World DB entities. Prefer canon matches from known entities. Do not invent unless the passage truly lacks usable canon characters.\n\nOutput JSON object: {\"characters\": [ids], \"locations\": [ids], \"notes\": \"...\"}\n\nKNOWN ENTITIES:\n{known_entities_json}\n\nEMOTION:\n{emotion}\n\nFEATURES:\n{features}\n\nARCHETYPE:\n{archetype}\n\nPASSAGE:\n{passage}\n""",
     "scene_brief": """Write ~200 words of director's notes for an original RP scene grounded in the passage. No dialogue. Establish setting, positions, emotional stakes, and central tension. Do not copy or closely paraphrase source prose.\n\nCASTING:\n{casting}\n\nEMOTION:\n{emotion}\n\nFEATURES:\n{features}\n\nARCHETYPE:\n{archetype}\n\nPASSAGE:\n{passage}\n""",
-    "dialogue": """Generate the roleplay scene using name-prefixed dialogue lines.\n\nConstraints:\n- Use Character: \"Dialogue\" format.\n- No asterisks, markdown headers, or emoji.\n- Distinct character voices.\n- Use source only for grounding canon facts and emotional stakes; do not quote or closely paraphrase source prose.\n\nSCENE BRIEF:\n{scene_brief}\n\nCASTING:\n{casting}\n""",
-    "formatting": """Format the generated dialogue as one JSON object suitable for JSONL training data.\n\nSchema:\n{\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"...\"},\n    {\"role\": \"user\", \"content\": \"...\"},\n    {\"role\": \"assistant\", \"content\": \"...\"}\n  ],\n  \"metadata\": {\n    \"source_chunk_index\": {chunk_id},\n    \"emotion\": \"...\",\n    \"archetype\": \"...\",\n    \"characters\": [...],\n    \"genre_tags\": [...],\n    \"generation_model\": \"...\",\n    \"pipeline_version\": \"0.1\"\n  }\n}\n\nDIALOGUE:\n{dialogue}\n\nCASTING:\n{casting}\n\nEMOTION:\n{emotion}\n\nARCHETYPE:\n{archetype}\n""",
+    "dialogue": """Generate the roleplay scene as conventional prose with integrated dialogue.\n\nConstraints:\n- Never use Character: \"Dialogue\" script format unless explicitly requested.\n- Leave 25-35% of meaning unstated; characters know less than the metadata.\n- Do not summarize the moral, political strategy, or symbolism. Prefer partial knowledge, physical evidence, interruption, disagreement, practical work, and silence.\n- Use at most one or two polished aphorisms. Experts offer fragments or withhold conclusions rather than clean diagnoses.\n- Stay inside the viewpoint character's senses and end once, without a thematic coda.\n- No asterisks, markdown headers, or emoji.\n- Distinct character voices.\n- Use source only for grounding canon facts and emotional stakes; do not quote or closely paraphrase source prose.\n\nSCENE BRIEF:\n{scene_brief}\n\nCASTING:\n{casting}\n""",
+    "formatting": """Format the generated dialogue as one JSON object suitable for JSONL training data.\n\nSchema:\n{\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"...\"},\n    {\"role\": \"user\", \"content\": \"...\"},\n    {\"role\": \"assistant\", \"content\": \"...\"}\n  ],\n  \"metadata\": {\n    \"source_chunk_index\": {chunk_id},\n    \"emotion\": \"...\",\n    \"archetype\": \"...\",\n    \"characters\": [...],\n    \"genre_tags\": [...],\n    \"generation_model\": \"...\",\n    \"pipeline_version\": \"0.1\"\n  }\n}\n\nReturn only valid JSON. No markdown fence.\n\nThe assistant content must remain conventional prose with integrated dialogue. Do not convert it to script format. Preserve the dialogue step's deliberate uncertainty and do not add a thematic summary, explanatory coda, or second ending while formatting.\n\nDIALOGUE:\n{dialogue}\n\nCASTING:\n{casting}\n\nEMOTION:\n{emotion}\n\nARCHETYPE:\n{archetype}\n""",
 }
 
 
@@ -152,8 +152,25 @@ def render_prompt(template: str, context: dict[str, str | int]) -> str:
 
 
 def parse_emotion_name(text: str) -> str:
-    match = re.match(r"\s*([A-Z][A-Z _-]{1,80})\s*:", text)
-    return match.group(1).strip().replace(" ", "_") if match else "UNKNOWN"
+    """Extract and normalize the emotion label from a staged emotion output.
+
+    The emotion step is instructed to begin with an all-caps label followed by a
+    colon (e.g. ``ANGER: ...``). Real labels routinely contain apostrophes,
+    commas, periods, and hyphens (``SOLDIER'S RUIN``, ``BONE-DEEP AWE``), and the
+    model sometimes prefixes the line with a literal ``EMOTION:`` label
+    (``EMOTION: ANGER: ...``). We take the first non-empty line, split on the
+    first colon, drop a leading ``EMOTION`` label when present, then normalize all
+    runs of non-alphanumeric characters into single underscores. Returns
+    ``UNKNOWN`` only when there is no parseable colon label.
+    """
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    if ":" not in first_line:
+        return "UNKNOWN"
+    label, rest = first_line.split(":", 1)
+    if label.strip().upper() == "EMOTION" and ":" in rest:
+        label = rest.split(":", 1)[0]
+    normalized = re.sub(r"[^A-Za-z0-9]+", "_", label.strip()).strip("_").upper()
+    return normalized or "UNKNOWN"
 
 
 def parse_archetype_name(text: str) -> str:
@@ -177,7 +194,228 @@ def validate_jsonl_object(text: str) -> dict:
         raise ValueError("formatted output must be a JSON object")
     if "messages" not in data or "metadata" not in data:
         raise ValueError("formatted output must contain messages and metadata")
+    trim_repeated_trailing_paragraphs(data)
+    validate_balanced_assistant_quotes(data)
+    validate_length_metadata(data)
     return data
+
+
+def assistant_word_count(formatted: dict) -> int:
+    messages = formatted.get("messages", [])
+    if not isinstance(messages, list):
+        raise ValueError("formatted output messages must be a list")
+    assistant_messages = [m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"]
+    if not assistant_messages:
+        raise ValueError("formatted output must contain an assistant message")
+    content = assistant_messages[-1].get("content", "")
+    if not isinstance(content, str):
+        raise ValueError("assistant message content must be a string")
+    return len(content.split())
+
+
+def validate_balanced_assistant_quotes(formatted: dict) -> None:
+    """Reject assistant turns with an odd count of plain double quotes.
+
+    The dataset uses plain quotes for dialogue. An odd count usually means a
+    generation or length-extension pass clipped a closing quote, which is easy
+    to miss visually but poisonous as training signal.
+    """
+    messages = formatted.get("messages", [])
+    if not isinstance(messages, list):
+        raise ValueError("formatted output messages must be a list")
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            continue
+        content = message.get("content", "")
+        if not isinstance(content, str):
+            raise ValueError("assistant message content must be a string")
+        quote_count = content.count('"')
+        if quote_count % 2:
+            raise ValueError(
+                f"assistant message {index} has unbalanced plain double quotes: count={quote_count}"
+            )
+
+
+def trim_repeated_trailing_paragraphs(formatted: dict) -> int:
+    """Remove exact duplicate copies of the final assistant paragraph.
+
+    Expansion passes can append the same tail paragraph repeatedly to satisfy a
+    word-count target. Trim those exact trailing duplicates before length
+    validation, then update assistant_word_count so an under-target result is
+    caught by the existing length guard rather than hidden by repetition.
+    """
+    messages = formatted.get("messages", [])
+    if not isinstance(messages, list):
+        return 0
+    assistant_messages = [m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"]
+    if not assistant_messages:
+        return 0
+    assistant = assistant_messages[-1]
+    content = assistant.get("content", "")
+    if not isinstance(content, str):
+        return 0
+
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", content) if p.strip()]
+    if len(paragraphs) < 2:
+        return 0
+
+    trimmed = 0
+    while len(paragraphs) >= 2 and paragraphs[-1] == paragraphs[-2]:
+        paragraphs.pop()
+        trimmed += 1
+    if not trimmed:
+        return 0
+
+    assistant["content"] = "\n\n".join(paragraphs)
+    metadata = formatted.setdefault("metadata", {})
+    if isinstance(metadata, dict):
+        metadata["assistant_word_count"] = assistant_word_count(formatted)
+        metadata["trimmed_repeated_trailing_paragraphs"] = int(metadata.get("trimmed_repeated_trailing_paragraphs", 0)) + trimmed
+    return trimmed
+
+
+def validate_length_metadata(formatted: dict) -> None:
+    """Enforce target-word-count metadata before a row can be finalized.
+
+    Only active when the row carries ``metadata.target_word_count``. Long
+    production runs drift uniformly below target unless the target is treated
+    as a real floor for finalization, not a post-hoc label to be lowered after
+    drafting. A row may finish slightly under target only if the artifact
+    explicitly records why the scene must stay short.
+    """
+    metadata = formatted.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ValueError("formatted output metadata must be an object")
+    if "target_word_count" not in metadata:
+        return
+
+    try:
+        target = int(metadata["target_word_count"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("metadata.target_word_count must be an integer") from exc
+    if target <= 0:
+        raise ValueError("metadata.target_word_count must be positive")
+
+    actual = assistant_word_count(formatted)
+    recorded = metadata.get("assistant_word_count")
+    if recorded is None:
+        raise ValueError("metadata.assistant_word_count is required when target_word_count is set")
+    try:
+        recorded_int = int(recorded)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("metadata.assistant_word_count must be an integer") from exc
+    if recorded_int != actual:
+        raise ValueError(
+            f"metadata.assistant_word_count={recorded_int} does not match actual assistant word count {actual}"
+        )
+
+    if actual >= target:
+        return
+
+    ratio = actual / target
+    allow_under = metadata.get("allow_under_target") is True
+    reason = str(metadata.get("length_exception_reason", "")).strip()
+    if not allow_under or not reason:
+        raise ValueError(
+            f"assistant output under target: actual {actual} words vs target {target} "
+            f"({ratio:.1%}). Expand the assistant message before finalizing, "
+            "or set metadata.allow_under_target=true with length_exception_reason for a justified near miss."
+        )
+    if ratio < 0.90:
+        raise ValueError(
+            f"assistant output too far under target even with exception: actual {actual} words vs target {target} "
+            f"({ratio:.1%}); minimum exception floor is 90%."
+        )
+
+
+def _parse_batch_global_range(value: object) -> list[int]:
+    if not isinstance(value, str) or "-" not in value:
+        return []
+    start_raw, end_raw = value.split("-", 1)
+    try:
+        start = int(start_raw.strip())
+        end = int(end_raw.strip())
+    except ValueError:
+        return []
+    if end < start:
+        return []
+    return list(range(start, end + 1))
+
+
+def validate_batch_length_targets(output_path: Path, current_formatted: dict, floor: float = 0.85) -> None:
+    """Validate summed target-vs-actual word counts for a completed batch.
+
+    Only active when rows carry ``metadata.batch_global_range`` (e.g. "31-35").
+    The check waits until every row named by that range is present, so chunks
+    can still be finalized one at a time. Once complete, the batch's summed
+    assistant_word_count must be at least ``floor`` of the summed
+    target_word_count; otherwise the operator should raise it before deciding
+    whether to adjust the batch upward.
+    """
+    metadata = current_formatted.get("metadata", {})
+    if not isinstance(metadata, dict):
+        return
+    batch_ids = _parse_batch_global_range(metadata.get("batch_global_range"))
+    if not batch_ids:
+        return
+
+    current_id = metadata.get("global_chunk_id")
+    if current_id is None:
+        current_id = metadata.get("source_chunk_index")
+    try:
+        current_id_int = int(current_id)
+    except (TypeError, ValueError):
+        return
+
+    rows_by_id: dict[int, dict] = {}
+    if output_path.exists():
+        for line in output_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            row_meta = row.get("metadata", {}) if isinstance(row, dict) else {}
+            if not isinstance(row_meta, dict):
+                continue
+            row_id = row_meta.get("global_chunk_id")
+            if row_id is None:
+                row_id = row_meta.get("source_chunk_index")
+            try:
+                row_id_int = int(row_id)
+            except (TypeError, ValueError):
+                continue
+            if row_id_int in batch_ids:
+                rows_by_id[row_id_int] = row
+    rows_by_id[current_id_int] = current_formatted
+
+    if any(chunk_id not in rows_by_id for chunk_id in batch_ids):
+        return
+
+    total_target = 0
+    total_actual = 0
+    for chunk_id in batch_ids:
+        row_meta = rows_by_id[chunk_id].get("metadata", {})
+        if not isinstance(row_meta, dict):
+            return
+        if "target_word_count" not in row_meta or "assistant_word_count" not in row_meta:
+            return
+        try:
+            total_target += int(row_meta["target_word_count"])
+            total_actual += int(row_meta["assistant_word_count"])
+        except (TypeError, ValueError):
+            return
+
+    if total_target <= 0:
+        return
+    ratio = total_actual / total_target
+    if ratio < floor:
+        raise ValueError(
+            f"batch assistant output under {floor:.0%} of target: actual {total_actual} words vs "
+            f"target {total_target} ({ratio:.1%}) for global chunks {batch_ids[0]}-{batch_ids[-1]}. "
+            "Raise this to the operator before finalizing so the batch can be discussed and adjusted upward."
+        )
 
 
 def parse_world_extraction(text: str) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
@@ -280,6 +518,18 @@ def _record_outputs(conn: sqlite3.Connection, chunk_id: int, config: ProcessConf
             insert_raw(conn, chunk_id, step, output, parsed_ok=parsed_ok, error=error)
 
         formatted = validate_jsonl_object(outputs["formatting"])
+        # Validation may normalize the object (e.g. trim repeated trailing
+        # paragraphs); keep the artifact file and DB copy identical to what is
+        # written to the JSONL so all three durable copies stay in sync.
+        cleaned_formatting = json.dumps(formatted, ensure_ascii=False, indent=2)
+        if cleaned_formatting != outputs["formatting"]:
+            outputs["formatting"] = cleaned_formatting
+            (out_dir / "formatting.txt").write_text(cleaned_formatting, encoding="utf-8")
+            conn.execute(
+                "UPDATE raw_extractions SET raw_json=? WHERE chunk_id=? AND extraction_type='formatting'",
+                (cleaned_formatting, chunk_id),
+            )
+        validate_batch_length_targets(config.output_path, formatted)
         world_counts, world_entities = apply_world_extraction(conn, outputs["world_extraction"])
         config.output_path.parent.mkdir(parents=True, exist_ok=True)
         with config.output_path.open("a", encoding="utf-8") as f:

@@ -10,8 +10,11 @@ from scripts.process_chunks import (
     apply_world_extraction,
     build_known_entities,
     load_prompt_templates,
+    parse_emotion_name,
     process_one_chunk,
     finalize_artifacts,
+    validate_batch_length_targets,
+    validate_jsonl_object,
 )
 
 
@@ -75,6 +78,166 @@ class ProcessChunksTests(unittest.TestCase):
 
         self.assertEqual(known["characters"], ["Mara Voss"])
         self.assertEqual(known["locations"], ["Harbor Town"])
+
+    def test_parse_emotion_name_normalizes_punctuation_and_prefix(self):
+        cases = {
+            # Apostrophes must not truncate the label or fall back to UNKNOWN.
+            "THE WARDEN'S DOOR: prose": "THE_WARDEN_S_DOOR",
+            "NOBLE POLISH IN A SOLDIER'S RUIN: prose": "NOBLE_POLISH_IN_A_SOLDIER_S_RUIN",
+            "CARNAGE AT MARLOW'S AND SORROW ON THE D'ORE WALL: prose":
+                "CARNAGE_AT_MARLOW_S_AND_SORROW_ON_THE_D_ORE_WALL",
+            # Commas, periods, and hyphens normalize to single underscores.
+            "GRIEF, RAGE: prose": "GRIEF_RAGE",
+            "DREAD. AWE: prose": "DREAD_AWE",
+            "BONE-DEEP AWE: prose": "BONE_DEEP_AWE",
+            "SOUL-SHIFTING: prose": "SOUL_SHIFTING",
+            # A literal EMOTION: prefix is stripped to reach the real label.
+            "EMOTION: ANGER: prose": "ANGER",
+            "EMOTION: BONE-DEEP AWE: prose": "BONE_DEEP_AWE",
+            # Leading blank lines are skipped to the first content line.
+            "\n\n  UNEASE: prose": "UNEASE",
+            # No colon label anywhere falls back to UNKNOWN.
+            "just some prose with no label": "UNKNOWN",
+            "": "UNKNOWN",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(parse_emotion_name(text), expected, msg=text)
+
+    def test_validate_jsonl_object_rejects_under_target_assistant_output(self):
+        formatted = json.dumps({
+            "messages": [{"role": "assistant", "content": "one two three four five"}],
+            "metadata": {"target_word_count": 10, "assistant_word_count": 5},
+        })
+
+        with self.assertRaisesRegex(ValueError, "under target"):
+            validate_jsonl_object(formatted)
+
+    def test_validate_jsonl_object_accepts_target_or_explicit_near_miss(self):
+        on_target = json.dumps({
+            "messages": [{"role": "assistant", "content": "one two three four five"}],
+            "metadata": {"target_word_count": 5, "assistant_word_count": 5},
+        })
+        self.assertEqual(validate_jsonl_object(on_target)["metadata"]["target_word_count"], 5)
+
+        near_miss = json.dumps({
+            "messages": [{"role": "assistant", "content": "one two three four five six seven eight nine"}],
+            "metadata": {
+                "target_word_count": 10,
+                "assistant_word_count": 9,
+                "allow_under_target": True,
+                "length_exception_reason": "Scene is intentionally clipped at the moment of interruption.",
+            },
+        })
+        self.assertEqual(validate_jsonl_object(near_miss)["metadata"]["assistant_word_count"], 9)
+
+    def test_validate_jsonl_object_rejects_mismatched_word_count_metadata(self):
+        formatted = json.dumps({
+            "messages": [{"role": "assistant", "content": "one two three"}],
+            "metadata": {"target_word_count": 3, "assistant_word_count": 4},
+        })
+
+        with self.assertRaisesRegex(ValueError, "does not match actual"):
+            validate_jsonl_object(formatted)
+
+    def test_validate_jsonl_object_rejects_unbalanced_assistant_quotes(self):
+        formatted = json.dumps({
+            "messages": [{"role": "assistant", "content": "Mara said, \"Move."}],
+            "metadata": {},
+        })
+
+        with self.assertRaisesRegex(ValueError, "unbalanced plain double quotes"):
+            validate_jsonl_object(formatted)
+
+    def test_validate_jsonl_object_trims_exact_repeated_trailing_paragraphs(self):
+        formatted = json.dumps({
+            "messages": [{"role": "assistant", "content": "First paragraph.\n\nFinal paragraph.\n\nFinal paragraph."}],
+            "metadata": {"target_word_count": 4, "assistant_word_count": 6},
+        })
+
+        cleaned = validate_jsonl_object(formatted)
+
+        self.assertEqual(cleaned["messages"][0]["content"], "First paragraph.\n\nFinal paragraph.")
+        self.assertEqual(cleaned["metadata"]["assistant_word_count"], 4)
+        self.assertEqual(cleaned["metadata"]["trimmed_repeated_trailing_paragraphs"], 1)
+
+    def test_validate_batch_length_targets_defers_until_batch_complete(self):
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / "out.jsonl"
+            output.write_text(json.dumps({
+                "messages": [{"role": "assistant", "content": "x"}],
+                "metadata": {
+                    "global_chunk_id": 1,
+                    "batch_global_range": "1-3",
+                    "target_word_count": 100,
+                    "assistant_word_count": 50,
+                },
+            }) + "\n", encoding="utf-8")
+            current = {
+                "messages": [{"role": "assistant", "content": "x"}],
+                "metadata": {
+                    "global_chunk_id": 2,
+                    "batch_global_range": "1-3",
+                    "target_word_count": 100,
+                    "assistant_word_count": 50,
+                },
+            }
+
+            validate_batch_length_targets(output, current)
+
+    def test_validate_batch_length_targets_rejects_completed_under_85_percent_batch(self):
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / "out.jsonl"
+            existing = []
+            for chunk_id in [1, 2]:
+                existing.append(json.dumps({
+                    "messages": [{"role": "assistant", "content": "x"}],
+                    "metadata": {
+                        "global_chunk_id": chunk_id,
+                        "batch_global_range": "1-3",
+                        "target_word_count": 100,
+                        "assistant_word_count": 80,
+                    },
+                }))
+            output.write_text("\n".join(existing) + "\n", encoding="utf-8")
+            current = {
+                "messages": [{"role": "assistant", "content": "x"}],
+                "metadata": {
+                    "global_chunk_id": 3,
+                    "batch_global_range": "1-3",
+                    "target_word_count": 100,
+                    "assistant_word_count": 80,
+                },
+            }
+
+            with self.assertRaisesRegex(ValueError, "under 85%"):
+                validate_batch_length_targets(output, current)
+
+    def test_validate_batch_length_targets_accepts_completed_batch_at_85_percent(self):
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / "out.jsonl"
+            existing = []
+            for chunk_id, actual in [(1, 80), (2, 85)]:
+                existing.append(json.dumps({
+                    "messages": [{"role": "assistant", "content": "x"}],
+                    "metadata": {
+                        "global_chunk_id": chunk_id,
+                        "batch_global_range": "1-3",
+                        "target_word_count": 100,
+                        "assistant_word_count": actual,
+                    },
+                }))
+            output.write_text("\n".join(existing) + "\n", encoding="utf-8")
+            current = {
+                "messages": [{"role": "assistant", "content": "x"}],
+                "metadata": {
+                    "global_chunk_id": 3,
+                    "batch_global_range": "1-3",
+                    "target_word_count": 100,
+                    "assistant_word_count": 90,
+                },
+            }
+
+            validate_batch_length_targets(output, current)
 
     def test_process_one_chunk_writes_outputs_and_marks_completed(self):
         with tempfile.TemporaryDirectory() as td:

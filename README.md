@@ -57,7 +57,7 @@ Each chunk passes through eight ordered steps (prompts live in [`prompts/`](prom
 | 3 | `archetype` | The narrative archetype and its dynamic. |
 | 4 | `casting` | Up to four characters/locations for the scene, preferring known canon. |
 | 5 | `scene_brief` | ~200 words of director's notes grounding an original scene. |
-| 6 | `dialogue` | The roleplay scene, as name-prefixed dialogue. |
+| 6 | `dialogue` | The roleplay scene, as conventional prose with integrated dialogue. |
 | 7 | `formatting` | The final JSONL training object (`messages` + `metadata`). |
 
 (Step 8, world DB update, is performed by code at finalization — see
@@ -76,7 +76,7 @@ Each chunk passes through eight ordered steps (prompts live in [`prompts/`](prom
 
 ```
 booktalk/
-├── scripts/        operational scripts (init, chunk, seed, process)
+├── scripts/        operational scripts (init, chunk, seed, process, audit, sync)
 ├── prompts/        editable prompt templates, one per pipeline step
 ├── schema/         SQLite schema (world DB + pipeline tracking)
 ├── seeds/          reviewed-entity seed loader input (+ seed.example.json)
@@ -149,9 +149,16 @@ python3 scripts/process_chunks.py --prefix mybook --chunk-id 1 --finalize-artifa
 Finalization:
 
 - validates the required artifacts exist and that JSON steps parse,
+- validates the formatted example: rejects assistant turns with unbalanced plain
+  double quotes (a clipped closing quote is easy to miss and bad training
+  signal), and trims exact duplicate copies of the final assistant paragraph
+  (a common padding failure of length-extension passes),
+- enforces optional length targets (see below),
 - applies `world_extraction` rows into the world DB (marked `reviewed=0`, for later
   review),
-- appends the formatted example to `output/training.jsonl`,
+- appends the formatted example to `output/training.jsonl`, keeping
+  `intermediates/<prefix>_XXXXXX/formatting.txt` and the `raw_extractions` DB copy
+  byte-identical to what was appended,
 - records all eight raw step outputs in `raw_extractions`,
 - writes a `generation_log` row and marks the chunk `completed`.
 
@@ -164,6 +171,34 @@ Before finalizing a chunk, resolve unnamed / epithet-only characters. If a later
 chunk (or your own correction) identifies one, promote the world DB id to the
 canonical character and keep the original descriptor as an alias. Seeding canon up
 front (step 3) greatly reduces this.
+
+### Length targets and batch allocation (optional)
+
+Long generation runs drift: assistant turns shrink toward a uniform length unless
+targets are enforced at finalization. booktalk supports (but does not require) a
+ranked-allocation workflow — plan a batch of chunks, rank the scenes, and give
+each row a word-count target — via optional `metadata` keys on the formatted
+example:
+
+- `target_word_count` + `assistant_word_count` — the actual assistant word count
+  must match `assistant_word_count` and meet `target_word_count`. A justified
+  near miss (>=90% of target) is allowed only with `allow_under_target: true`
+  and a `length_exception_reason`.
+- `batch_global_range` (e.g. `"31-35"`) — once every row of the batch is present
+  in the output JSONL, the batch's summed actuals must be at least 85% of the
+  summed targets, so a healthy-looking average can't hide a uniformly short batch.
+
+Rows without these keys skip the checks entirely.
+
+Two companion scripts help audit and maintain a long run:
+
+- [`scripts/check_length_profile.py`](scripts/check_length_profile.py) — reports
+  per-batch length spread (flat vs varied), batch totals against a planning
+  center, and a drift EMA; `--style` heuristically flags rows whose final
+  paragraph reads like a stated thesis instead of a concrete image.
+- [`scripts/sync_durable_copies.py`](scripts/sync_durable_copies.py) — after an
+  in-place row edit in the JSONL (review rewrite, length repair), re-syncs the
+  per-chunk `formatting.txt` artifact and the `raw_extractions` DB copy to match.
 
 ---
 
